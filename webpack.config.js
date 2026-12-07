@@ -57,6 +57,7 @@ const makeConfig = (env) => {
         }
       },
       resolve: {
+        extensions: ['.ts', '.js', '.mjs', '.cjs', '.json'],
         // Each build without the other's modules: the legacy-only ones away
         // from the webOS 22+ bundle, the webOS 25 ones (which run that bundle)
         // away from the legacy one. A module imported by name gets a stand-in
@@ -106,6 +107,7 @@ const makeConfig = (env) => {
         rules: [
           {
             test: /\.[jt]s$/i,
+            resolve: { fullySpecified: false },
             loader: 'babel-loader',
             // Everything bundled from node_modules is ES5 already (twemoji,
             // whatwg-fetch, the Babel runtime helpers), so none of it goes
@@ -193,12 +195,14 @@ const makeConfig = (env) => {
       plugins: [
         // Catches the "ReferenceError: require is not defined" failure mode at
         // build time instead of on the TV. See the plugin for the full story.
+        new webpack.IgnorePlugin({resourceRegExp: /^node:crypto$/, contextRegExp: /@vot\.js[/\\]shared/}),
         new AssertNoBareRequirePlugin(),
         new webpack.DefinePlugin({
           __YTAF_VERSION__: JSON.stringify(versionLabel)
         }),
         new CopyPlugin({
           patterns: [
+            { from: 'src/voice-over-translation/vendor/qrcode-terminal/LICENSE', to: 'licenses/qrcode-terminal.LICENSE' },
             // icon.svg is the source the PNG icons are drawn from; the TV
             // reads only the PNGs appinfo.json names, so it stays out of the package.
             { context: 'assets', from: '**/*', globOptions: { ignore: ['**/icon.svg'] } },

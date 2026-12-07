@@ -21,7 +21,15 @@ function withSponsorBlock(fn) {
   else showNotification('SponsorBlock not loaded');
 }
 
+import { configRead, configWrite } from '../../core/config.js';
+function toggleOption(key, title) {
+  const enabled = !configRead(key);
+  configWrite(key, enabled);
+  showNotification(title + (enabled ? ' enabled' : ' disabled'));
+}
 export const ACTIONS = {
+  toggle_voice_over_translation: { run: () => toggleOption('enableVoiceOverTranslation', 'Voice-over translation') },
+  toggle_vot_lively_voice: { run: () => toggleOption('enableVoiceOverTranslationLivelyVoice', 'Lively voices') },
   config_menu: {
     global: true,
     /**

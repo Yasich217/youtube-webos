@@ -101,6 +101,39 @@ export function buildMainPage() {
 
 // --- Page 2: SponsorBlock ---
 /** The SponsorBlock page: the switch, one row per category, and the SponsorBlock options. */
+import { API as SPONSORBLOCK_APIS } from '../../features/sponsorblock/constants.js';
+import { getSponsorBlockApiHost, SPONSORBLOCK_STATUS_EVENT } from '../../sponsorblock-refresh.js';
+function createSponsorBlockStatus() {
+  const element = createElement('small', {
+    style: { display: 'block', color: '#aaa', fontSize: '1.7vh', lineHeight: '1.35', padding: '8px 12px' }
+  });
+  const primaryHost = getSponsorBlockApiHost(SPONSORBLOCK_APIS.primary);
+  const fallbackHost = getSponsorBlockApiHost(SPONSORBLOCK_APIS.fallback);
+
+  const render = () => {
+    const status = window.ytaf_sponsorBlockStatus;
+    const routes = `API: ${primaryHost} (primary) · ${fallbackHost} (fallback)`;
+    element.style.whiteSpace = 'pre-line';
+    if (!status || !status.lastCheckedAt) {
+      element.textContent = `${routes}\nLast check: not yet`;
+      return;
+    }
+
+    const checked = new Date(status.lastCheckedAt).toLocaleTimeString();
+    const http = status.lastHttpStatus ? `HTTP ${status.lastHttpStatus}` : 'network error';
+    let next = 'paused';
+    if (!status.refreshEnabled) next = 'periodic refresh off';
+    else if (status.timerActive && status.nextCheckAt) {
+      next = `next in ${Math.max(0, Math.ceil((status.nextCheckAt - Date.now()) / 60000))} min`;
+    } else if (status.playing && status.inFlight) next = 'checking now';
+    element.textContent = `${routes}\nLast: ${status.lastApiHost || 'none'} · ${http} · ${status.outcome} · ${checked} · ${next}`;
+  };
+
+  window.addEventListener(SPONSORBLOCK_STATUS_EVENT, render);
+  render();
+  return element;
+}
+
 export function buildSponsorPage() {
   const pageSponsor = createElement('div', {
     class: 'ytaf-settings-page',
@@ -129,7 +162,9 @@ export function buildSponsorPage() {
     createConfigCheckbox('sbFullVideoLabel'),
     createConfigCheckbox('sbShowTimeWithSkips')
   );
+  pageSponsor.appendChild(createConfigCheckbox('enableSponsorBlockPeriodicRefresh'));
   pageSponsor.appendChild(elBlock);
+  pageSponsor.appendChild(createSponsorBlockStatus());
   pageSponsor.appendChild(footNote('Sponsor segments skipping - https://sponsor.ajay.app'));
   return pageSponsor;
 }

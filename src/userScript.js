@@ -32,6 +32,8 @@ import './features/return-dislike/index.js';
 import './features/video-quality/index.js';
 import { initLogoStyle } from './features/logo-style.js';
 import './ui/index.js';
+import './voice-over-translation/index.ts';
+import './voice-over-translation/notifications.ts';
 import './features/sponsorblock/index.js';
 import './features/emoji-font/index.js';
 import './features/screensaver-fix/index.js';

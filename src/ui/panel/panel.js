@@ -26,12 +26,15 @@ const log = createLogger('Panel');
 // The tabs in order: the page builder, and whether the SponsorBlock segment
 // popup belongs next to the page while a video is open. A tab picked from
 // inside a page puts focus on the page's first control (pageFocusables).
+import { buildTranslationPage } from './translation.js';
+
 const PAGES = [
   { name: 'Main', build: buildMainPage },
   { name: 'SponsorBlock', build: buildSponsorPage, hasPopup: true },
   { name: 'DeArrow', build: buildDeArrowPage },
   { name: 'Shortcuts', build: buildShortcutsPage },
-  { name: 'UI Tweaks', build: buildUITweaksPage }
+  { name: 'UI Tweaks', build: buildUITweaksPage },
+  { name: 'Translation', build: buildTranslationPage }
 ];
 
 /**
@@ -221,7 +224,7 @@ function createOptionsPanel() {
 
   const focusTrap = createFocusTrap({
     container: elContainer,
-    allowed: (target) => !!(target.closest && target.closest('.sb-segments-popup')),
+    allowed: (target) => !!(target.closest && target.closest('.sb-segments-popup, #ytaf-vot-pairing-dialog')),
     firstControl: () => tabBtns[activePage]
   });
 

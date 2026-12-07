@@ -12,7 +12,7 @@ import { isLegacyWebOS } from '../../core/webos.js';
 import { getVideo, waitForChildAdd } from '../../core/dom.js';
 import { createLogger } from '../../core/log.js';
 import { MODE_KEYS, COLOR_KEYS, LABEL_KEYS, TIMING } from './constants.js';
-import { fetchSegmentsRetrying } from './api.js';
+import { startRefresh } from './refresh.js';
 import { clampSegments } from './segments.js';
 import {
   refreshSkipSegments,
@@ -175,10 +175,7 @@ class SponsorBlockHandler {
   async init() {
     if (this.isDestroyed) return;
     try {
-      const segments = await fetchSegmentsRetrying(this, this.videoID);
-      if (this.isDestroyed) return;
-      if (segments && segments.length > 0) this.applySegments(segments);
-      else this.destroy();
+      await startRefresh(this);
     } catch (e) {
       // fetchSegmentsRetrying() never throws: an error here is a bug in
       // applySegments(), and not one the viewer can act on.
@@ -201,7 +198,19 @@ class SponsorBlockHandler {
     this.updateLabels();
     // Whole-video labels only: nothing to skip, mute or draw, so no player
     // events, no <video> and no bar; the badge is all there is.
+    if (this.hasBoundSegments) {
+      this.highlightSegment = listed.find((segment) => segment.category === 'poi_highlight');
+      this.lastOverlayHash = null;
+      this.skippedSegmentIndices.clear();
+      this.tempWhitelistIndex = -1;
+      clearManualNotification(this);
+      leaveMutedSegment(this);
+      refreshSkipSegments(this);
+      redrawOverlay(this);
+      return;
+    }
     if (listed.length === 0) return;
+    this.hasBoundSegments = true;
 
     this.highlightSegment = this.segments.find((s) => s.category === 'poi_highlight');
     bindWindowEvents(this);

@@ -27,6 +27,8 @@ async function fetchSegments(sb, hashPrefix) {
   const tryFetch = async (url) => {
     if (sb.isDestroyed) return null;
 
+    sb.lastApiHost = new URL(url).host;
+    sb.lastHttpStatus = null;
     try {
       const fetchURL = `${url}/skipSegments/${hashPrefix}?categories=${FETCH_CATEGORIES}&actionTypes=${FETCH_ACTION_TYPES}`;
       const request = fetchJsonWithTimeout(fetchURL, API.timeoutMs);
@@ -39,6 +41,7 @@ async function fetchSegments(sb, hashPrefix) {
         sb.abortFetch = null;
       }
 
+      sb.lastHttpStatus = res.status;
       if (res.ok) return res.data;
       // 404 is the API saying there is nothing for this prefix; anything else
       // is a failure worth trying the fallback for.

@@ -28,7 +28,7 @@ import { setUnavailable } from './checkbox.js';
  * too. Enter is the panel's: its keyboard handler clicks the focused row.
  * Returns the row and the function that refreshes its value.
  */
-function createControlRow(
+export function createControlRow(
   labelText,
   displayValueGetter,
   stepLeft,
@@ -109,7 +109,7 @@ function createControlRow(
 }
 
 /** A row that cycles `configKey` through `modes`; `displayMap` turns a mode into its label. */
-function createCycleControl(configKey, labelText, modes, displayMap = null, extraElements = null) {
+export function createCycleControl(configKey, labelText, modes, displayMap = null, extraElements = null) {
   /** The label of the setting's current value (the value itself when the map has none). */
   const displayValue = () => {
     const value = configRead(configKey);

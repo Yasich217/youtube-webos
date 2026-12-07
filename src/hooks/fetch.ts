@@ -18,6 +18,7 @@ interface FetchRequestDetail {
 }
 
 interface FetchEventMap {
+  response: CustomEvent<Response>;
   request: CustomEvent<FetchRequestDetail>;
 }
 
@@ -42,6 +43,7 @@ export class FetchRegistry {
   // The listeners per event, called in the order added, each once (a Set,
   // as an event target keeps them). The fetch fast path reads their sizes.
   #listeners: Record<FetchEventType, Set<unknown>> = {
+    response: new Set(),
     request: new Set()
   };
 
@@ -84,6 +86,13 @@ export class FetchRegistry {
     return !evt.defaultPrevented;
   }
 
+  #observeResponse = (response: Response): Response => {
+    if (this.#listeners.response.size && /\/youtubei\/v1\/player(?:[?#]|$)/.test(response.url)) {
+      this.#dispatch('response', response);
+    }
+    return response;
+  };
+
   // Not async: on the fast path the original promise is returned as is, with
   // no wrapper promise, no URL object and no event. The registry exists once
   // Tracking Block was first turned on (features/adblock/tracking-block.js);
@@ -91,7 +100,8 @@ export class FetchRegistry {
   // The cast block (features/block-webos-cast) does its own check without it.
   #customFetch = (resource: FetchTarget, init?: RequestInit): Promise<Response> => {
     if (!isDebugEnabled() && this.#listeners.request.size === 0) {
-      return this.#originalFetch(resource as Parameters<typeof fetch>[0], init);
+      const pending = this.#originalFetch(resource as Parameters<typeof fetch>[0], init);
+      return this.#listeners.response.size ? pending.then(this.#observeResponse) : pending;
     }
     return this.#hookedFetch(resource, init);
   };
@@ -129,6 +139,6 @@ export class FetchRegistry {
       log.debug(`Response ${n}:`, res.status, size === null ? '' : size + ' bytes');
     }
 
-    return res;
+    return this.#observeResponse(res);
   }
 }
