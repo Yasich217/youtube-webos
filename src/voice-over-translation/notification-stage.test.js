@@ -35,6 +35,7 @@ test('English request, wait, error and ready paths remain actionable', () => {
   assert.equal(notificationStage(state('waiting')), 'waiting');
   assert.equal(notificationStage(state('error')), 'error');
   assert.equal(notificationStage(state('ready')), 'ready');
+  assert.equal(notificationStage(state('native')), 'native');
   assert.equal(
     notificationStage(state('ready', { audioServiceStatus: 'loading' })),
     'audio-loading'

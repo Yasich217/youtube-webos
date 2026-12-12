@@ -275,6 +275,15 @@ function presentState(state: VoiceOverTranslationPublicState): void {
 
   clearCountdown();
 
+  if (stage === 'native') {
+    const key = stageKey(state, 'native');
+    if (key !== lastStageKey) {
+      lastStageKey = key;
+      showTerminalMessage('Yandex standard voice unavailable · using YouTube dubbing');
+    }
+    return;
+  }
+
   if (stage === 'audio-loading') {
     readyAnnounced = false;
     const key = stageKey(state, 'audio-loading');

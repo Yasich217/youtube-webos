@@ -1,6 +1,6 @@
 {
   "id": "youtube.leanback.v4",
-  "version": "0.8.9",
+  "version": "0.8.10",
   "vendor": "webosbrew.org",
   "type": "web",
   "main": "index.html",
@@ -17,7 +17,7 @@
   },
   "volumeRatioOnTTS": 100,
   "vendorExtension": {
-    "voiceOverTranslationRevision": "vot.7+upstream.0.8.5",
+    "voiceOverTranslationRevision": "vot.8+upstream.0.8.5",
     "userAgent": "$browserName$/$browserVersion$ ($platformName$-$platformVersion$), _TV_O18/$firmwareVersion$ (LG, $modelName$, $networkMode$)",
     "allowCrossDomain": true,
     "reloadAtLanguageChanged": true,

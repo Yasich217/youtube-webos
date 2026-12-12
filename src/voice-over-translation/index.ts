@@ -1,6 +1,9 @@
 import VOTClient from '@vot.js/core';
 import { VideoService } from '@vot.js/core/types/service';
-import type { VideoTranslationResponse } from '@vot.js/core/types/providers/yandex';
+import {
+  VideoTranslationStatus,
+  type VideoTranslationResponse
+} from '@vot.js/core/types/providers/yandex';
 import type { RequestLang, ResponseLang } from '@vot.js/shared/types/data';
 
 import {
@@ -33,6 +36,7 @@ import {
 } from './youtube-audio-track';
 import {
   getYouTubeLanguageMetadata,
+  normalizeYouTubeLanguage,
   type YouTubeLanguageMetadata,
   type YouTubeLanguageSource,
   YOUTUBE_LANGUAGE_EVENT
@@ -77,6 +81,7 @@ export type VoiceOverTranslationStatus =
   | 'requesting'
   | 'waiting'
   | 'ready'
+  | 'native'
   | 'error';
 
 export interface VoiceOverTranslationState {
@@ -304,6 +309,14 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+function yandexTranslationStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object' || !('data' in error)) return;
+  const data = error.data;
+  if (data && typeof data === 'object' && 'status' in data && typeof data.status === 'number') {
+    return data.status;
+  }
+}
+
 function textEncoderAvailable(): boolean {
   if (typeof TextEncoder !== 'function') return false;
   try {
@@ -421,6 +434,7 @@ export class VoiceOverTranslationController {
   #audioLoadRetryExhaustedGeneration: number | null = null;
   #audioQueue: Promise<void> = Promise.resolve();
   #audioTrackSwitchAbortController: AbortController | null = null;
+  #switchingToYouTubeDub: AbortController | null = null;
   #forcedAudioRestorePoint: YouTubeAudioTrackRestorePoint | null = null;
   #manualAudioOverrideVideoId: string | null = null;
   #audioTrackRestoreQueue: Promise<void> = Promise.resolve();
@@ -1125,6 +1139,7 @@ export class VoiceOverTranslationController {
       this.#translationRetryTimer !== null ||
       this.#translationRetryExhaustedGeneration === this.#generation ||
       this.#languageSettingsDebounce.pending ||
+      this.#state.status === 'native' ||
       this.#state.status === 'ready'
     ) {
       return;
@@ -1227,9 +1242,7 @@ export class VoiceOverTranslationController {
       const response = await this.#votClient.translateVideo({
         videoData: {
           ...videoData,
-          ...(decision.requestLang !== 'auto'
-            ? { detectedLanguage: decision.requestLang }
-            : {})
+          ...(decision.requestLang !== 'auto' ? { detectedLanguage: decision.requestLang } : {})
         },
         requestLang: decision.requestLang,
         responseLang: decision.responseLang,
@@ -1257,8 +1270,8 @@ export class VoiceOverTranslationController {
         return;
       }
 
-      this.#translationRequestInFlight = false;
       if (useLivelyVoice && isVotProxyAuthInvalidError(error)) {
+        this.#translationRequestInFlight = false;
         this.#livelyAuthValid = false;
         this.#livelyAuthCheckedAt = 0;
         // The synchronous config listener invalidates this generation and
@@ -1267,9 +1280,19 @@ export class VoiceOverTranslationController {
         this.#requestLivelyVoicePairing('Yandex authorization expired');
         return;
       }
-      console.error('[VOT] translation request failed', error);
+      const serverStatus = yandexTranslationStatus(error);
+      if (!useLivelyVoice && serverStatus === VideoTranslationStatus.FAILED) {
+        const usingYouTubeDub = await this.#tryYouTubeDub(
+          videoId,
+          generation,
+          decision.responseLang
+        );
+        if (generation !== this.#generation || videoId !== this.#activeVideoId) return;
+        if (usingYouTubeDub) return;
+      }
+
+      this.#translationRequestInFlight = false;
       this.#restoreVideoVolume('translation error');
-      this.#publish({ status: 'error', error: errorMessage(error) });
       this.#translationErrorCount++;
       const retryDelay = translationErrorRetryDelay(
         this.#translationErrorCount,
@@ -1277,13 +1300,80 @@ export class VoiceOverTranslationController {
       );
       if (retryDelay === null) {
         this.#translationRetryExhaustedGeneration = generation;
+        this.#publish({
+          status: 'error',
+          translationStatus: serverStatus ?? null,
+          error:
+            !useLivelyVoice && serverStatus === VideoTranslationStatus.FAILED
+              ? 'Yandex could not provide a standard voice track'
+              : errorMessage(error)
+        });
         console.warn('[VOT] translation retries exhausted', {
           videoId,
-          attempts: this.#translationErrorCount
+          attempts: this.#translationErrorCount,
+          serverStatus
         });
       } else {
         this.#scheduleTranslationRetry(videoId, generation, retryDelay);
+        this.#publish({
+          status: 'waiting',
+          remainingTime: Math.ceil(retryDelay / 1000),
+          error: null
+        });
       }
+    }
+  }
+
+  async #tryYouTubeDub(
+    videoId: string,
+    generation: number,
+    targetLanguage: ResponseLang
+  ): Promise<boolean> {
+    const inspection = inspectYouTubeAudioTracks();
+    if (inspection.videoId !== videoId) return false;
+    const dub = inspection.available.find(
+      (track) =>
+        track.opaqueId &&
+        track.opaqueId !== inspection.original?.opaqueId &&
+        (track.isAutoDubbed === true || track.isDefault === false) &&
+        normalizeYouTubeLanguage(track.languageId) === targetLanguage
+    );
+    if (!dub?.opaqueId) return false;
+
+    this.#abortAudioTrackSwitch();
+    const controller = new AbortController();
+    this.#audioTrackSwitchAbortController = controller;
+    this.#switchingToYouTubeDub = controller;
+    this.#restoreVideoVolume('switching to YouTube audio');
+    try {
+      const result = await switchYouTubeAudioTrack(dub.opaqueId, {
+        expectedVideoId: videoId,
+        signal: controller.signal,
+        timeoutMs: 4_000
+      });
+      if (!result.ok || controller.signal.aborted || generation !== this.#generation) {
+        if (result.restorePoint) await restoreYouTubeAudioTrack(result.restorePoint);
+        return false;
+      }
+      this.#forcedAudioRestorePoint = result.restorePoint;
+      this.#translationRequestInFlight = false;
+      this.#publish({
+        status: 'native',
+        audioServiceStatus: 'unloaded',
+        audioUrl: null,
+        translationStatus: VideoTranslationStatus.FAILED,
+        remainingTime: null,
+        error: null
+      });
+      console.info('[VOT] using YouTube dubbing after standard voice failure', {
+        videoId,
+        targetLanguage
+      });
+      return true;
+    } finally {
+      if (this.#audioTrackSwitchAbortController === controller)
+        this.#audioTrackSwitchAbortController = null;
+      if (this.#switchingToYouTubeDub === controller) this.#switchingToYouTubeDub = null;
     }
   }
 
@@ -2026,6 +2116,8 @@ export class VoiceOverTranslationController {
       return;
     }
 
+    if (this.#switchingToYouTubeDub) return;
+
     const restorePoint = this.#forcedAudioRestorePoint;
     if (restorePoint) {
       const inspection = inspectYouTubeAudioTracks();
@@ -2054,6 +2146,7 @@ export class VoiceOverTranslationController {
       }
     }
 
+    if (this.#state.status === 'native') return;
     const previousStatus = this.#state.status;
     const previousDetectedLanguage = this.#state.detectedLanguage;
     const decision = this.#getTranslationDecision(detail.videoId);

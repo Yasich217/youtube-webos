@@ -18,6 +18,7 @@ export function notificationStage(state) {
   if (state.status === 'requesting') return 'requesting';
   if (state.status === 'waiting') return 'waiting';
   if (state.status === 'skipped') return 'skipped';
+  if (state.status === 'native') return 'native';
   if (state.status !== 'ready') return 'silent';
   if (state.audioServiceStatus === 'loading') return 'audio-loading';
   if (state.audioServiceStatus === 'playing') return 'playing';
